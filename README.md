@@ -3,53 +3,43 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/hero-dark.jpg">
   <source media="(prefers-color-scheme: light)" srcset="./assets/hero-light.jpg">
-  <img alt="Arabinda07 — Field Notebook & Reflections desk illustration" src="./assets/hero-light.jpg" width="100%">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./assets/hero-state-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="./assets/hero-state-light.svg">
-  <img alt="Current desk state in IST" src="./assets/hero-state-light.svg" width="100%">
+  <img alt="Hi, I'm Arabinda, welcome to my github profile!" src="./assets/hero-light.jpg" width="100%">
 </picture>
 
 </div>
 
 ---
 
-### Field Notebook
-
-Notes, small tools, and quiet experiments kept in the&nbsp;open&nbsp;— built slowly around *Reflections*, typography, and everyday systems that age&nbsp;well.
+<!-- STACK:START -->
+### Stack
 
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./assets/notebook-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="./assets/notebook-light.svg">
-  <img alt="Lab Notebook index card with latest build, homelab status, and Arsenal matchday mood" src="./assets/notebook-light.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/stack-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/stack-light.svg">
+  <img alt="Tech stack detected from public GitHub repositories" src="./assets/stack-light.svg" width="100%">
 </picture>
 
 </div>
 
 ---
+<!-- STACK:END -->
 
-### Margin Guestbook
+### Guestbook
 
-If you are passing by, leave a&nbsp;short note or recommend a&nbsp;book or paper. Opening an&nbsp;issue adds your entry to the&nbsp;rotating three-line margin below and closes the&nbsp;thread&nbsp;automatically.
+If you are passing by, leave a&nbsp;short note or recommend a&nbsp;book or paper.
 
 [**Sign the guestbook →**](https://github.com/Arabinda07/Arabinda07/issues/new?template=guestbook.yml&labels=guestbook)
 
 <!-- GUESTBOOK:START -->
-- *The&nbsp;margin is open&nbsp;— leave the&nbsp;first note or book&nbsp;recommendation.*
+- *Its empty, leave a&nbsp;note or book/movie&nbsp;recommendation*
 <!-- GUESTBOOK:END -->
 
 ---
 
 <div align="center">
 
-[X / Twitter](https://x.com/Arabinda07) · [Play Store](https://play.google.com/store) · [Email](mailto:hello@example.com)
-
-<!-- COLOPHON:START -->
-<sub>Typeset via GitHub Actions • Last synced 19 Dec 2026, 16:07 IST.</sub>
-<!-- COLOPHON:END -->
+<a href="https://x.com/AuroSaha1" aria-label="X"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/icon-x-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./assets/icon-x-light.svg"><img alt="X" src="./assets/icon-x-light.svg" width="22" height="22"></picture></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="https://play.google.com/store/apps/details?id=com.arabinda.reflections" aria-label="Google Play Store"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/icon-play-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./assets/icon-play-light.svg"><img alt="Google Play Store" src="./assets/icon-play-light.svg" width="22" height="22"></picture></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="mailto:robinsaha434@gmail.com" aria-label="Email"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/icon-mail-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./assets/icon-mail-light.svg"><img alt="Email" src="./assets/icon-mail-light.svg" width="24" height="22"></picture></a>
 
 </div>
