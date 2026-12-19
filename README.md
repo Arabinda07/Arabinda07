@@ -10,6 +10,31 @@
 
 ---
 
+### Selected Work
+
+<a href="https://play.google.com/store/apps/details?id=com.arabinda.reflections"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/work-reflections-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./assets/work-reflections-light.svg"><img alt="Reflections on Google Play" src="./assets/work-reflections-light.svg" width="100%"></picture></a>
+
+<table>
+  <tr>
+    <td width="50%">
+      <a href="https://github.com/Arabinda07/cricket-rivalries"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/work-cricket-rivalries-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./assets/work-cricket-rivalries-light.svg"><img alt="cricket-rivalries" src="./assets/work-cricket-rivalries-light.svg" width="100%"></picture></a>
+    </td>
+    <td width="50%">
+      <a href="https://github.com/Arabinda07/Fantasy-Premier-League"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/work-fantasy-premier-league-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./assets/work-fantasy-premier-league-light.svg"><img alt="Fantasy-Premier-League" src="./assets/work-fantasy-premier-league-light.svg" width="100%"></picture></a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <a href="https://github.com/Arabinda07/client_project"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/work-client-project-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./assets/work-client-project-light.svg"><img alt="client_project" src="./assets/work-client-project-light.svg" width="100%"></picture></a>
+    </td>
+    <td width="50%">
+      <a href="https://github.com/Arabinda07/Share-N-Grow"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/work-share-n-grow-dark.svg"><source media="(prefers-color-scheme: light)" srcset="./assets/work-share-n-grow-light.svg"><img alt="Share-N-Grow" src="./assets/work-share-n-grow-light.svg" width="100%"></picture></a>
+    </td>
+  </tr>
+</table>
+
+---
+
 <!-- STACK:START -->
 ### Stack
 
@@ -25,6 +50,20 @@
 
 ---
 <!-- STACK:END -->
+
+<!-- BOTANICAL:START -->
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/botanical-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/botanical-light.svg">
+  <img alt="Botanical ivy vine grown from GitHub contributions" src="./assets/botanical-light.svg" width="100%">
+</picture>
+
+</div>
+
+---
+<!-- BOTANICAL:END -->
 
 ### Guestbook
 

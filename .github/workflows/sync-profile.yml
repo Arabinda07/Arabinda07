@@ -25,7 +25,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq imagemagick fonts-liberation fonts-dejavu-core
 
-      - name: Render hero artwork and detected stack
+      - name: Render hero, stack, selected work, and botanical ivy
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USER: ${{ github.repository_owner }}
@@ -36,8 +36,8 @@ jobs:
           if [ -n "$(git status --porcelain assets/ README.md)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add assets/hero-light.jpg assets/hero-dark.jpg assets/stack-light.svg assets/stack-dark.svg README.md
-            git commit -m "chore(profile): sync hero scoreline and stack"
+            git add assets/hero-light.jpg assets/hero-dark.jpg assets/stack-*.svg assets/botanical-*.svg assets/work-*.svg README.md
+            git commit -m "chore(profile): sync hero, stack, work, and botanical ivy"
             git push
           else
             echo "No changes to commit."

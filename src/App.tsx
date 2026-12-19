@@ -16,6 +16,8 @@ import guestbookYml from '../.github/workflows/guestbook.yml?raw';
 import issueTemplateYml from '../.github/ISSUE_TEMPLATE/guestbook.yml?raw';
 import stackLightSvg from '../assets/stack-light.svg?raw';
 import stackDarkSvg from '../assets/stack-dark.svg?raw';
+import botanicalLightSvg from '../assets/botanical-light.svg?raw';
+import botanicalDarkSvg from '../assets/botanical-dark.svg?raw';
 import {
   applyGuestbookToReadme,
   sanitizeGuestbookText,
@@ -34,7 +36,38 @@ type FileId =
   | 'guestbook_yml'
   | 'issue_tpl'
   | 'stack_light'
-  | 'stack_dark';
+  | 'stack_dark'
+  | 'botanical_light'
+  | 'botanical_dark';
+
+interface SelectedWorkItem {
+  slug: string;
+  alt: string;
+  href: string;
+}
+
+const SELECTED_WORK_ITEMS: SelectedWorkItem[] = [
+  {
+    slug: 'cricket-rivalries',
+    alt: 'cricket-rivalries',
+    href: 'https://github.com/Arabinda07/cricket-rivalries',
+  },
+  {
+    slug: 'fantasy-premier-league',
+    alt: 'Fantasy-Premier-League',
+    href: 'https://github.com/Arabinda07/Fantasy-Premier-League',
+  },
+  {
+    slug: 'client-project',
+    alt: 'client_project',
+    href: 'https://github.com/Arabinda07/client_project',
+  },
+  {
+    slug: 'share-n-grow',
+    alt: 'Share-N-Grow',
+    href: 'https://github.com/Arabinda07/Share-N-Grow',
+  },
+];
 
 interface RepoFileTab {
   id: FileId;
@@ -74,15 +107,27 @@ async function copyToClipboard(text: string): Promise<boolean> {
 }
 
 export default function App() {
+  const [hasManualTheme, setHasManualTheme] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      return saved === 'dark' || saved === 'light';
+    } catch {
+      return false;
+    }
+  });
+
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(THEME_STORAGE_KEY);
       if (saved === 'dark') return true;
       if (saved === 'light') return false;
-      return true;
     } catch {
-      return true;
+      // ignore storage errors
     }
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    return true;
   });
 
   const [activeFile, setActiveFile] = useState<FileId>('readme');
@@ -111,12 +156,34 @@ export default function App() {
     } else {
       root.classList.remove('dark');
     }
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
-    } catch {
-      // ignore storage errors
-    }
   }, [isDark]);
+
+  useEffect(() => {
+    if (hasManualTheme) return;
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    setIsDark(media.matches);
+    const onChange = (event: MediaQueryListEvent) => {
+      setIsDark(event.matches);
+    };
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, [hasManualTheme]);
+
+  const handleToggleTheme = () => {
+    setIsDark((prev) => {
+      const next = !prev;
+      setHasManualTheme(true);
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next ? 'dark' : 'light');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     try {
@@ -189,6 +256,20 @@ export default function App() {
         mime: 'image/svg+xml',
         content: stackDarkSvg,
       },
+      {
+        id: 'botanical_light',
+        label: 'botanical-light.svg',
+        filename: 'botanical-light.svg',
+        mime: 'image/svg+xml',
+        content: botanicalLightSvg,
+      },
+      {
+        id: 'botanical_dark',
+        label: 'botanical-dark.svg',
+        filename: 'botanical-dark.svg',
+        mime: 'image/svg+xml',
+        content: botanicalDarkSvg,
+      },
     ],
     [liveReadme]
   );
@@ -259,6 +340,12 @@ export default function App() {
               Profile
             </a>
             <a
+              href="#work"
+              className="shrink-0 whitespace-nowrap transition-colors hover:text-[#1B2418] hover:underline hover:underline-offset-4 dark:hover:text-[#ECEBE4]"
+            >
+              Work
+            </a>
+            <a
               href="#stack"
               className="shrink-0 whitespace-nowrap transition-colors hover:text-[#1B2418] hover:underline hover:underline-offset-4 dark:hover:text-[#ECEBE4]"
             >
@@ -280,7 +367,7 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => setIsDark((prev) => !prev)}
+            onClick={handleToggleTheme}
             className="inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-md border border-[#C5D4BF] bg-[#F2F8EE] px-3.5 py-2 text-xs font-medium text-[#1B2418] transition-colors hover:bg-[#E7F0E1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#226E00] dark:border-[#2A3626] dark:bg-[#161D14] dark:text-[#ECEBE4] dark:hover:bg-[#1F291C] dark:focus-visible:outline-[#8FB87B]"
             aria-label={isDark ? 'Switch to light paper theme' : 'Switch to dark charcoal-moss theme'}
           >
@@ -314,7 +401,51 @@ export default function App() {
 
         <div className="my-10 border-t border-[#DCE6D7] dark:border-[#222B1F]" />
 
-        {/* Auto-Detected Stack Section */}
+        {/* Selected Work Showcase */}
+        <section id="work" className="scroll-mt-24">
+          <h2 className="font-display text-2xl font-semibold tracking-tight text-[#1B2418] dark:text-[#ECEBE4]">
+            Selected Work
+          </h2>
+          <div className="mt-4 space-y-3.5">
+            <a
+              href="https://play.google.com/store/apps/details?id=com.arabinda.reflections"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block rounded-md transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#226E00] dark:focus-visible:outline-[#8FB87B]"
+            >
+              <img
+                src={
+                  isDark
+                    ? '/assets/work-reflections-dark.svg'
+                    : '/assets/work-reflections-light.svg'
+                }
+                alt="Reflections on Google Play"
+                className="block h-auto w-full"
+              />
+            </a>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              {SELECTED_WORK_ITEMS.map((item) => (
+                <a
+                  key={item.slug}
+                  href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block rounded-md transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#226E00] dark:focus-visible:outline-[#8FB87B]"
+                >
+                  <img
+                    src={`/assets/work-${item.slug}-${isDark ? 'dark' : 'light'}.svg`}
+                    alt={item.alt}
+                    className="block h-auto w-full"
+                  />
+                </a>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <div className="my-10 border-t border-[#DCE6D7] dark:border-[#222B1F]" />
+
+        {/* Auto-Detected Stack Section with Simple Icons */}
         <section id="stack" className="scroll-mt-24">
           <h2 className="font-display text-2xl font-semibold tracking-tight text-[#1B2418] dark:text-[#ECEBE4]">
             Stack
@@ -326,6 +457,21 @@ export default function App() {
               className="block h-auto w-full rounded-md"
             />
           </div>
+        </section>
+
+        <div className="my-10 border-t border-[#DCE6D7] dark:border-[#222B1F]" />
+
+        {/* Botanical Commit-Growth Ivy Vine */}
+        <section id="growth" aria-label="GitHub contribution vine" className="scroll-mt-24">
+          <img
+            src={
+              isDark
+                ? '/assets/botanical-dark.svg'
+                : '/assets/botanical-light.svg'
+            }
+            alt="Botanical ivy vine grown from GitHub contributions"
+            className="block h-auto w-full rounded-md"
+          />
         </section>
 
         <div className="my-10 border-t border-[#DCE6D7] dark:border-[#222B1F]" />
