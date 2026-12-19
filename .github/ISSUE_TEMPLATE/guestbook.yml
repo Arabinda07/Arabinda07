@@ -1,0 +1,37 @@
+name: Sign the guestbook / recommend a book or paper
+description: Leave a short note, book title, or paper recommendation for the profile README margin.
+title: "[Guestbook] "
+labels:
+  - guestbook
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for stopping by. Once submitted, an automated action quietly sanitizes your note, adds it to the rotating **3-line Recent Notes** section on my profile, and closes this issue with a thank-you.
+
+  - type: textarea
+    id: note
+    attributes:
+      label: Note / Recommendation
+      description: One short sentence or a book/paper recommendation (trimmed to ~120 characters).
+      placeholder: "Reading 'The Elements of Typographic Style' — worth every margin note."
+    validations:
+      required: true
+
+  - type: input
+    id: link
+    attributes:
+      label: Book, paper, or link (optional)
+      description: Must start with https:// or http://.
+      placeholder: "https://..."
+    validations:
+      required: false
+
+  - type: input
+    id: name
+    attributes:
+      label: Display name (optional)
+      description: Leave blank to sign with your GitHub handle.
+      placeholder: "e.g., Ada"
+    validations:
+      required: false

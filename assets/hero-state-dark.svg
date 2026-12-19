@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="44" viewBox="0 0 820 44" role="img" aria-label="Desk state caption">
+  <rect x="0.5" y="0.5" width="819" height="43" rx="3" fill="#0F130E" stroke="#2A3626" stroke-width="1"/>
+  <g transform="translate(18, 13)">
+    <g transform="translate(0, 0)" fill="none" stroke="#8FB87B" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h4.5a2 2 0 0 1 2 2V16a1.5 1.5 0 0 0-1.5-1.5H2z"/><path d="M15 4.5h-4.5a2 2 0 0 0-2 2V16a1.5 1.5 0 0 1 1.5-1.5H15z"/><path d="M4.2 8h2.5M4.2 10.5h2.5M10.4 8h2.5" stroke="#8B9985"/></g>
+  </g>
+  <text x="44" y="26" font-family="Georgia, 'Times New Roman', serif" font-size="13.5" font-style="italic" fill="#ECEBE4">Edition II · Afternoon — Afternoon deep work</text>
+  <text x="802" y="26" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#8B9985">19 Dec 2026 · 16:07 IST</text>
+</svg>

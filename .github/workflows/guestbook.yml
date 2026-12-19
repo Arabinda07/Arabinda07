@@ -1,0 +1,45 @@
+name: Update Guestbook
+
+on:
+  issues:
+    types: [opened, labeled]
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  guestbook:
+    if: contains(github.event.issue.labels.*.name, 'guestbook') && github.event.issue.state == 'open'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: guestbook-readme-update
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Parse issue and update README
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 scripts/update_guestbook.py
+
+      - name: Commit updated guestbook
+        run: |
+          if [ -n "$(git status --porcelain README.md)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add README.md
+            git commit -m "chore(guestbook): add note from #${{ github.event.issue.number }}"
+            git push
+          else
+            echo "No README changes to commit."
+          fi

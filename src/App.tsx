@@ -1,415 +1,848 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  BookOpen,
   Check,
-  Code2,
   Copy,
   Download,
-  Eye,
-  FileCode2,
-  MessageSquareDashed,
+  ExternalLink,
   Moon,
   RotateCcw,
   Sun,
 } from 'lucide-react';
-import originalReadme from '../README.md?raw';
-import { MarkdownPreview, extractHtmlComments } from './utils/markdown';
+import readmeSource from '../README.md?raw';
+import renderNotebookPy from '../scripts/render_notebook.py?raw';
+import updateGuestbookPy from '../scripts/update_guestbook.py?raw';
+import syncProfileYml from '../.github/workflows/sync-profile.yml?raw';
+import guestbookYml from '../.github/workflows/guestbook.yml?raw';
+import issueTemplateYml from '../.github/ISSUE_TEMPLATE/guestbook.yml?raw';
+import {
+  DESK_STATES,
+  MATCH_PRESETS,
+  applyGuestbookToReadme,
+  buildHeroStateSvg,
+  buildNotebookSvg,
+  sanitizeGuestbookText,
+  sanitizeGuestbookUrl,
+  type DeskState,
+  type GuestbookEntry,
+  type MatchOutcome,
+} from './lib/notebook';
 
-const STORAGE_KEY = 'arabinda07-readme-draft';
-const THEME_KEY = 'arabinda07-readme-theme';
+const HERO_LIGHT =
+  '/assets/aistudio/Generated_Image_December_18__2026_-_10_12AM_97779346.jpg';
+const HERO_DARK =
+  '/assets/aistudio/Generated_Image_December_18__2026_-_9_17AM_4ee05285.jpg';
 
-type ViewMode = 'preview' | 'edit' | 'raw';
+const GUESTBOOK_STORAGE_KEY = 'arabinda07-guestbook-sandbox';
+const THEME_STORAGE_KEY = 'arabinda07-field-theme';
+
+const LIVE_LATEST_WORK = {
+  repo: 'Arabinda07',
+  commitMessage: 'feat: initialize GitHub profile README viewer and editor app',
+  commitMeta: 'ec6c91f · 19 Dec',
+  homelab: 'Quiet & humming',
+};
+
+type FileId =
+  | 'readme'
+  | 'render'
+  | 'guestbook_py'
+  | 'sync_yml'
+  | 'guestbook_yml'
+  | 'issue_tpl'
+  | 'svg_light'
+  | 'svg_dark';
+
+interface RepoFileTab {
+  id: FileId;
+  label: string;
+  filename: string;
+  mime: string;
+  content: string;
+}
+
+function downloadTextFile(filename: string, content: string, mime: string) {
+  const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const el = document.createElement('textarea');
+    el.value = text;
+    el.style.position = 'fixed';
+    el.style.opacity = '0';
+    document.body.appendChild(el);
+    el.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(el);
+    return ok;
+  }
+}
 
 export default function App() {
-  const [markdown, setMarkdown] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved !== null ? saved : originalReadme;
-    } catch {
-      return originalReadme;
-    }
-  });
-
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem(THEME_KEY);
-      return saved ? saved === 'dark' : true;
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === 'dark') return true;
+      if (saved === 'light') return false;
+      return false;
     } catch {
-      return true;
+      return false;
     }
   });
 
-  const [viewMode, setViewMode] = useState<ViewMode>('preview');
-  const [showComments, setShowComments] = useState<boolean>(false);
-  const [copied, setCopied] = useState<boolean>(false);
+  const [deskState, setDeskState] = useState<DeskState>('afternoon');
+  const [matchOutcome, setMatchOutcome] = useState<MatchOutcome>('win');
+  const [activeFile, setActiveFile] = useState<FileId>('readme');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const isModified = markdown !== originalReadme;
-  const hiddenComments = useMemo(() => extractHtmlComments(markdown), [markdown]);
-  const lineCount = useMemo(() => markdown.split('\n').length, [markdown]);
-  const byteSize = useMemo(
-    () => new TextEncoder().encode(markdown).length,
-    [markdown]
-  );
-
-  useEffect(() => {
+  const [guestEntries, setGuestEntries] = useState<GuestbookEntry[]>(() => {
     try {
-      if (markdown === originalReadme) {
-        localStorage.removeItem(STORAGE_KEY);
-      } else {
-        localStorage.setItem(STORAGE_KEY, markdown);
-      }
+      const raw = localStorage.getItem(GUESTBOOK_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.slice(0, 3) : [];
     } catch {
-      // Ignore storage quota errors
+      return [];
     }
-  }, [markdown]);
+  });
+
+  const [noteInput, setNoteInput] = useState('');
+  const [linkInput, setLinkInput] = useState('');
+  const [authorInput, setAuthorInput] = useState('');
+  const [formNotice, setFormNotice] = useState<string | null>(null);
+  const [heroLoaded, setHeroLoaded] = useState(true);
 
   useEffect(() => {
+    const root = document.documentElement;
+    if (isDark) {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
     try {
-      localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+      localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
     } catch {
-      // Ignore storage errors
+      // ignore storage errors
     }
   }, [isDark]);
 
-  const handleCopy = async () => {
+  useEffect(() => {
     try {
-      await navigator.clipboard.writeText(markdown);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      localStorage.setItem(GUESTBOOK_STORAGE_KEY, JSON.stringify(guestEntries));
     } catch {
-      // Fallback for restricted clipboard contexts
-      const textarea = document.createElement('textarea');
-      textarea.value = markdown;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      // ignore storage errors
+    }
+  }, [guestEntries]);
+
+  const currentMode = isDark ? 'dark' : 'light';
+
+  const notebookSvgLight = useMemo(
+    () =>
+      buildNotebookSvg({
+        mode: 'light',
+        deskState,
+        matchOutcome,
+        ...LIVE_LATEST_WORK,
+      }),
+    [deskState, matchOutcome]
+  );
+
+  const notebookSvgDark = useMemo(
+    () =>
+      buildNotebookSvg({
+        mode: 'dark',
+        deskState,
+        matchOutcome,
+        ...LIVE_LATEST_WORK,
+      }),
+    [deskState, matchOutcome]
+  );
+
+  const activeNotebookSvg = isDark ? notebookSvgDark : notebookSvgLight;
+  const activeHeroStateSvg = useMemo(
+    () => buildHeroStateSvg(currentMode, deskState),
+    [currentMode, deskState]
+  );
+
+  const liveReadme = useMemo(
+    () => applyGuestbookToReadme(readmeSource, guestEntries),
+    [guestEntries]
+  );
+
+  const repoFiles: RepoFileTab[] = useMemo(
+    () => [
+      {
+        id: 'readme',
+        label: 'README.md',
+        filename: 'README.md',
+        mime: 'text/markdown',
+        content: liveReadme,
+      },
+      {
+        id: 'render',
+        label: 'render_notebook.py',
+        filename: 'render_notebook.py',
+        mime: 'text/x-python',
+        content: renderNotebookPy,
+      },
+      {
+        id: 'guestbook_py',
+        label: 'update_guestbook.py',
+        filename: 'update_guestbook.py',
+        mime: 'text/x-python',
+        content: updateGuestbookPy,
+      },
+      {
+        id: 'sync_yml',
+        label: 'sync-profile.yml',
+        filename: 'sync-profile.yml',
+        mime: 'text/yaml',
+        content: syncProfileYml,
+      },
+      {
+        id: 'guestbook_yml',
+        label: 'guestbook.yml',
+        filename: 'guestbook.yml',
+        mime: 'text/yaml',
+        content: guestbookYml,
+      },
+      {
+        id: 'issue_tpl',
+        label: 'ISSUE_TEMPLATE',
+        filename: 'guestbook.yml',
+        mime: 'text/yaml',
+        content: issueTemplateYml,
+      },
+      {
+        id: 'svg_light',
+        label: 'notebook-light.svg',
+        filename: 'notebook-light.svg',
+        mime: 'image/svg+xml',
+        content: notebookSvgLight,
+      },
+      {
+        id: 'svg_dark',
+        label: 'notebook-dark.svg',
+        filename: 'notebook-dark.svg',
+        mime: 'image/svg+xml',
+        content: notebookSvgDark,
+      },
+    ],
+    [
+      liveReadme,
+      notebookSvgLight,
+      notebookSvgDark,
+    ]
+  );
+
+  const selectedFile =
+    repoFiles.find((f) => f.id === activeFile) ?? repoFiles[0];
+
+  const triggerCopy = async (id: string, text: string) => {
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      setCopiedId(id);
+      setTimeout(() => {
+        setCopiedId((curr) => (curr === id ? null : curr));
+      }, 1800);
     }
   };
 
-  const handleDownload = () => {
-    const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'README.md';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+  const handleGuestbookSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanNote = sanitizeGuestbookText(noteInput, 120);
+    if (!cleanNote) {
+      setFormNotice('Please add a short note or book recommendation first.');
+      return;
+    }
+
+    const rawLink = linkInput.trim();
+    const validLink = sanitizeGuestbookUrl(rawLink);
+    if (rawLink && !validLink) {
+      setFormNotice('Links must start with https:// or http:// (dropped unsafe URL).');
+    } else {
+      setFormNotice('Added to the rotating 3-line margin and synced to README.md.');
+    }
+
+    const cleanAuthor = sanitizeGuestbookText(authorInput, 32) || 'reader';
+    const nextEntry: GuestbookEntry = {
+      note: cleanNote,
+      author: cleanAuthor,
+      date: 'Dec 2026',
+      link: validLink,
+    };
+
+    setGuestEntries((prev) => [nextEntry, ...prev].slice(0, 3));
+    setNoteInput('');
+    setLinkInput('');
+    setAuthorInput('');
   };
 
-  const handleReset = () => {
-    setMarkdown(originalReadme);
-  };
-
-  const handleUncommentStarter = () => {
-    const uncommented = markdown
-      .replace(/<!--\s*/g, '')
-      .replace(/\s*-->/g, '')
-      .replace(/\n{3,}/g, '\n\n');
-    setMarkdown(uncommented);
-    setShowComments(false);
-    setViewMode('edit');
-  };
-
-  const rawLines = markdown.split('\n');
-
-  const surfaceBg = isDark ? 'bg-[#0d1117]' : 'bg-[#f6f8fa]';
-  const headerBg = isDark
-    ? 'bg-[#010409] border-[#30363d]'
-    : 'bg-[#f6f8fa] border-[#d0d7de]';
-  const cardBg = isDark
-    ? 'bg-[#0d1117] border-[#30363d]'
-    : 'bg-white border-[#d0d7de]';
-  const cardHeaderBg = isDark
-    ? 'bg-[#161b22] border-[#30363d]'
-    : 'bg-[#f6f8fa] border-[#d0d7de]';
-  const textPrimary = isDark ? 'text-[#e6edf3]' : 'text-[#1f2328]';
-  const textMuted = isDark ? 'text-[#8d96a0]' : 'text-[#656d76]';
-  const buttonSubtle = isDark
-    ? 'border-[#30363d] bg-[#21262d] text-[#e6edf3] hover:bg-[#30363d]'
-    : 'border-[#d0d7de] bg-[#f6f8fa] text-[#1f2328] hover:bg-[#eaeef2]';
-  const tabActive = isDark
-    ? 'bg-[#0d1117] text-[#e6edf3] border-[#30363d]'
-    : 'bg-white text-[#1f2328] border-[#d0d7de]';
-  const tabInactive = isDark
-    ? 'text-[#8d96a0] hover:text-[#e6edf3] border-transparent'
-    : 'text-[#656d76] hover:text-[#1f2328] border-transparent';
+  const deskMeta = DESK_STATES[deskState];
 
   return (
-    <div className={`min-h-screen transition-colors ${surfaceBg} ${textPrimary}`}>
-      {/* Top Repository Bar */}
-      <header className={`border-b ${headerBg}`}>
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <BookOpen className={`h-5 w-5 shrink-0 ${textMuted}`} />
-            <div className="flex items-baseline gap-1.5 text-sm sm:text-base">
-              <span className={isDark ? 'text-[#4493f8]' : 'text-[#0969da]'}>
-                Arabinda07
-              </span>
-              <span className={textMuted}>/</span>
-              <span className="font-semibold">Arabinda07</span>
-            </div>
-            <span
-              className={`hidden rounded-full border px-2 py-0.5 text-xs font-medium sm:inline-block ${
-                isDark
-                  ? 'border-[#30363d] text-[#8d96a0]'
-                  : 'border-[#d0d7de] text-[#656d76]'
-              }`}
-            >
-              Profile README
-            </span>
-          </div>
+    <div className="min-h-screen bg-[#F9FDF7] text-[#1B2418] transition-colors duration-200 dark:bg-[#0F130E] dark:text-[#ECEBE4]">
+      {/* Top Bar — 3 zones: Wordmark | Nav Links | Theme Switch */}
+      <header className="sticky top-0 z-20 border-b border-[#DCE6D7] bg-[#F9FDF7]/95 backdrop-blur-sm transition-colors duration-200 dark:border-[#222B1F] dark:bg-[#0F130E]/95">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-8 px-5 py-3.5 sm:px-8">
+          <a
+            href="#profile"
+            className="font-display shrink-0 whitespace-nowrap text-lg font-semibold tracking-tight text-[#226E00] dark:text-[#8FB87B]"
+          >
+            Arabinda07
+          </a>
 
-          <div className="flex items-center gap-2">
-            {isModified && (
-              <button
-                type="button"
-                onClick={handleReset}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${buttonSubtle}`}
-                title="Reset to imported README.md"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset
-              </button>
+          <nav
+            aria-label="Profile sections"
+            className="hidden items-center gap-7 text-sm text-[#4F6648] md:flex dark:text-[#8B9985]"
+          >
+            <a
+              href="#profile"
+              className="shrink-0 whitespace-nowrap transition-colors hover:text-[#1B2418] hover:underline hover:underline-offset-4 dark:hover:text-[#ECEBE4]"
+            >
+              Profile
+            </a>
+            <a
+              href="#notebook"
+              className="shrink-0 whitespace-nowrap transition-colors hover:text-[#1B2418] hover:underline hover:underline-offset-4 dark:hover:text-[#ECEBE4]"
+            >
+              Lab Card
+            </a>
+            <a
+              href="#guestbook"
+              className="shrink-0 whitespace-nowrap transition-colors hover:text-[#1B2418] hover:underline hover:underline-offset-4 dark:hover:text-[#ECEBE4]"
+            >
+              Guestbook
+            </a>
+            <a
+              href="#files"
+              className="shrink-0 whitespace-nowrap transition-colors hover:text-[#1B2418] hover:underline hover:underline-offset-4 dark:hover:text-[#ECEBE4]"
+            >
+              Files
+            </a>
+          </nav>
+
+          <button
+            type="button"
+            onClick={() => setIsDark((prev) => !prev)}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-md border border-[#C5D4BF] bg-[#F2F8EE] px-3.5 py-2 text-xs font-medium text-[#1B2418] transition-colors hover:bg-[#E7F0E1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#226E00] dark:border-[#2A3626] dark:bg-[#161D14] dark:text-[#ECEBE4] dark:hover:bg-[#1F291C] dark:focus-visible:outline-[#8FB87B]"
+            aria-label={isDark ? 'Switch to light paper theme' : 'Switch to dark charcoal-moss theme'}
+          >
+            {isDark ? (
+              <>
+                <Sun className="h-3.5 w-3.5 text-[#8FB87B]" />
+                <span>Paper Light</span>
+              </>
+            ) : (
+              <>
+                <Moon className="h-3.5 w-3.5 text-[#226E00]" />
+                <span>Moss Dark</span>
+              </>
             )}
-            <button
-              type="button"
-              onClick={handleCopy}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${buttonSubtle}`}
-            >
-              {copied ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-[#3fb950]" />
-                  Copied
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" />
-                  Copy
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={handleDownload}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${buttonSubtle}`}
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Download</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsDark((prev) => !prev)}
-              className={`inline-flex cursor-pointer items-center justify-center rounded-md border p-1.5 transition-colors ${buttonSubtle}`}
-              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-              title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-            >
-              {isDark ? (
-                <Sun className="h-3.5 w-3.5" />
-              ) : (
-                <Moon className="h-3.5 w-3.5" />
-              )}
-            </button>
-          </div>
+          </button>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
-        {/* README Card */}
-        <section className={`overflow-hidden rounded-lg border ${cardBg}`}>
-          {/* Card Header with Tabs */}
-          <div
-            className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 pt-2 ${cardHeaderBg}`}
-          >
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setViewMode('preview')}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-t-md border border-b-0 px-3 py-2 text-xs font-medium transition-colors ${
-                  viewMode === 'preview' ? tabActive : tabInactive
-                }`}
-              >
-                <Eye className="h-3.5 w-3.5" />
-                Preview
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('edit')}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-t-md border border-b-0 px-3 py-2 text-xs font-medium transition-colors ${
-                  viewMode === 'edit' ? tabActive : tabInactive
-                }`}
-              >
-                <FileCode2 className="h-3.5 w-3.5" />
-                Edit
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('raw')}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-t-md border border-b-0 px-3 py-2 text-xs font-medium transition-colors ${
-                  viewMode === 'raw' ? tabActive : tabInactive
-                }`}
-              >
-                <Code2 className="h-3.5 w-3.5" />
-                Raw
-              </button>
+      <main className="mx-auto max-w-5xl px-5 py-8 sm:px-8 sm:py-12">
+        {/* Dual-Theme Editorial Hero */}
+        <section id="profile" className="scroll-mt-24">
+          <div className="relative overflow-hidden rounded-md border border-[#C5D4BF] bg-[#EFECE2] dark:border-[#2A3626] dark:bg-[#141A13]">
+            <div className="relative aspect-[16/9] w-full">
+              {heroLoaded ? (
+                <img
+                  src={isDark ? HERO_DARK : HERO_LIGHT}
+                  alt="Tuxedo cat mascot journaling at a desk beside bookshelves and ivy"
+                  referrerPolicy="no-referrer"
+                  onError={() => setHeroLoaded(false)}
+                  className="h-full w-full object-cover object-center transition-opacity duration-300"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-[#EFF6EB] text-sm text-[#4F6648] dark:bg-[#141A13] dark:text-[#8B9985]">
+                  Hero artwork unavailable
+                </div>
+              )}
+
+              {/* Subtle scrim strictly over the left negative-space wooden wall */}
+              <div
+                className="pointer-events-none absolute inset-y-0 left-0 hidden w-[44%] bg-gradient-to-r from-[#F5F2E6]/75 via-[#F5F2E6]/35 to-transparent sm:block dark:from-[#182419]/80 dark:via-[#182419]/35 dark:to-transparent"
+                aria-hidden="true"
+              />
+
+              {/* Editorial Masthead typeset in the framed left negative space */}
+              <div className="absolute inset-y-0 left-0 hidden w-[43%] flex-col justify-center px-6 lg:px-11 sm:flex">
+                <p className="font-mono text-[10px] tracking-[0.12em] text-[#3B592D] lg:text-[11px] lg:tracking-[0.14em] dark:text-[#B6CFA9]">
+                  Field Notebook · GitHub Profile
+                </p>
+                <h1 className="font-display mt-2.5 text-[clamp(1.75rem,3.6vw,3.1rem)] leading-[1.06] font-semibold tracking-tight text-[#162013] dark:text-[#F4F2E8]">
+                  Arabinda07
+                </h1>
+                <div className="my-3.5 h-px w-16 bg-[#226E00]/50 lg:my-4 dark:bg-[#8FB87B]/60" />
+                <p className="font-serif max-w-[26ch] text-balance text-[13.5px] leading-relaxed text-[#22301D] lg:text-[15.5px] dark:text-[#E5E3D6]">
+                  Notes, small tools, and quiet experiments kept in the{'\u00A0'}open{'\u00A0'}— built slowly around{' '}
+                  <em className="italic">Reflections</em>.
+                </p>
+                <p className="font-mono mt-3.5 text-[10px] whitespace-nowrap text-[#3B592D] tabular-nums lg:mt-4 lg:text-[11px] dark:text-[#A9C29C]">
+                  {deskMeta.folio} · {deskMeta.sampleTime}
+                </p>
+              </div>
             </div>
 
-            <div className={`flex items-center gap-3 pb-2 text-xs ${textMuted}`}>
-              <span className="font-mono">README.md</span>
-              <span className="hidden sm:inline">
-                {lineCount} {lineCount === 1 ? 'line' : 'lines'} · {byteSize} bytes
-              </span>
+            {/* Mobile-only clean editorial masthead below artwork */}
+            <div className="border-t border-[#C5D4BF] bg-[#F9FDF7] px-5 py-5 sm:hidden dark:border-[#2A3626] dark:bg-[#0F130E]">
+              <p className="font-mono text-[11px] tracking-[0.12em] text-[#4F6648] dark:text-[#8B9985]">
+                Field Notebook · GitHub Profile
+              </p>
+              <h1 className="font-display mt-1 text-3xl font-semibold text-[#1B2418] dark:text-[#ECEBE4]">
+                Arabinda07
+              </h1>
+              <p className="mt-2 text-balance text-sm leading-relaxed text-[#4F6648] dark:text-[#8B9985]">
+                Notes, small tools, and quiet experiments kept in the{'\u00A0'}open{'\u00A0'}— built slowly around{' '}
+                <em className="italic">Reflections</em>.
+              </p>
             </div>
           </div>
 
-          {/* Preview Mode */}
-          {viewMode === 'preview' && (
-            <div className="p-6 sm:p-8">
-              <MarkdownPreview content={markdown} isDark={isDark} />
-            </div>
-          )}
+          {/* Living Desk-State SVG Bar (mirrors assets/hero-state-*.svg) */}
+          <div className="mt-3">
+            <img
+              src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(activeHeroStateSvg)}`}
+              alt={`${deskMeta.folio} — ${deskMeta.label}`}
+              className="block h-auto w-full rounded-sm"
+            />
+          </div>
 
-          {/* Edit Mode (Split Pane) */}
-          {viewMode === 'edit' && (
-            <div className="grid grid-cols-1 lg:grid-cols-2">
-              <div
-                className={`flex flex-col border-b lg:border-r lg:border-b-0 ${
-                  isDark ? 'border-[#30363d]' : 'border-[#d0d7de]'
-                }`}
-              >
-                <div
-                  className={`flex items-center justify-between border-b px-4 py-2 text-xs font-medium ${textMuted} ${
-                    isDark ? 'border-[#21262d]' : 'border-[#eaeef2]'
-                  }`}
-                >
-                  <span>Markdown Source</span>
-                  {isModified && (
-                    <span className="text-[#d29922]">Unsaved locally in repo</span>
-                  )}
-                </div>
-                <textarea
-                  value={markdown}
-                  onChange={(e) => setMarkdown(e.target.value)}
-                  spellCheck={false}
-                  aria-label="README.md Markdown editor"
-                  className={`min-h-[360px] w-full flex-1 resize-y p-4 text-[13px] leading-6 focus:outline-none ${
-                    isDark
-                      ? 'bg-[#0d1117] text-[#e6edf3]'
-                      : 'bg-white text-[#1f2328]'
-                  }`}
-                />
-              </div>
-
-              <div className="flex flex-col">
-                <div
-                  className={`border-b px-4 py-2 text-xs font-medium ${textMuted} ${
-                    isDark ? 'border-[#21262d]' : 'border-[#eaeef2]'
-                  }`}
-                >
-                  Live Preview
-                </div>
-                <div className="min-h-[360px] flex-1 p-6">
-                  <MarkdownPreview content={markdown} isDark={isDark} />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Raw Mode */}
-          {viewMode === 'raw' && (
-            <div className="overflow-x-auto p-4">
-              <table className="w-full border-collapse font-mono text-[13px] leading-6">
-                <tbody>
-                  {rawLines.map((line, index) => (
-                    <tr key={index}>
-                      <td
-                        className={`w-10 pr-4 text-right align-top select-none ${textMuted}`}
-                      >
-                        {index + 1}
-                      </td>
-                      <td className="whitespace-pre-wrap break-words align-top">
-                        {line || '\u00A0'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <figcaption className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#4F6648] dark:text-[#8B9985]">
+            <span className="italic">
+              Plate{'\u00A0'}1{'\u00A0'}— Dual-theme hero served via{' '}
+              <code className="font-mono not-italic text-[11px]">&lt;picture&gt;</code> media queries
+              (cold-press paper daylight / charcoal-moss lamp{'\u00A0'}light).
+            </span>
+            <span className="font-mono tabular-nums text-[11px]">
+              IST auto-swap every 6h
+            </span>
+          </figcaption>
         </section>
 
-        {/* Hidden HTML Comment Notice (sourced directly from README.md) */}
-        {hiddenComments.length > 0 && (
-          <section
-            className={`mt-4 rounded-lg border px-4 py-3 ${
-              isDark
-                ? 'border-[#30363d] bg-[#161b22]'
-                : 'border-[#d0d7de] bg-white'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs">
-                <MessageSquareDashed className={`h-4 w-4 shrink-0 ${textMuted}`} />
-                <span className={textMuted}>
-                  This <code className="font-mono">README.md</code> contains{' '}
-                  {hiddenComments.length} hidden HTML comment{' '}
-                  {hiddenComments.length === 1 ? 'block' : 'blocks'} (not shown
-                  on GitHub profiles).
-                </span>
-              </div>
+        {/* Hairline Section Divider */}
+        <div className="my-12 border-t border-[#DCE6D7] dark:border-[#222B1F]" />
+
+        {/* Section 01: Lab Notebook Index Card */}
+        <section id="notebook" className="scroll-mt-24">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="font-mono text-xs text-[#4F6648] dark:text-[#8B9985]">
+                01. Typographic Index Card
+              </p>
+              <h2 className="font-display mt-1 text-2xl font-semibold tracking-tight text-[#1B2418] sm:text-3xl dark:text-[#ECEBE4]">
+                Lab Notebook SVG
+              </h2>
+            </div>
+            <p className="max-w-md text-balance text-sm leading-relaxed text-[#4F6648] dark:text-[#8B9985]">
+              Replaces generic stat cards with a{'\u00A0'}printed library card generated every six{'\u00A0'}hours by{' '}
+              <code className="font-mono text-[12px] text-[#226E00] dark:text-[#8FB87B]">
+                scripts/render_notebook.py
+              </code>
+              .
+            </p>
+          </div>
+
+          {/* Live SVG Card Preview */}
+          <div className="mt-6">
+            <img
+              src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(activeNotebookSvg)}`}
+              alt="Generated Lab Notebook SVG index card"
+              className="block h-auto w-full rounded-sm"
+            />
+          </div>
+
+          {/* Clean Single-Row Interactive Preview Controls */}
+          <div className="mt-5 flex flex-col gap-4 border-t border-b border-[#DCE6D7] py-4 lg:flex-row lg:items-center lg:justify-between dark:border-[#222B1F]">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+              {/* IST Desk State Switcher */}
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowComments((prev) => !prev)}
-                  className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${buttonSubtle}`}
-                >
-                  {showComments ? 'Hide comment' : 'View comment'}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleUncommentStarter}
-                  className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                    isDark
-                      ? 'border-[#2ea043] bg-[#238636] text-white hover:bg-[#2ea043]'
-                      : 'border-[#1f883d]/20 bg-[#1f883d] text-white hover:bg-[#1a7f37]'
-                  }`}
-                >
-                  Uncomment in editor
-                </button>
+                <span className="font-mono text-[11px] text-[#4F6648] dark:text-[#8B9985]">
+                  IST Time:
+                </span>
+                <div className="inline-flex rounded-md border border-[#C5D4BF] bg-[#F2F8EE] p-0.5 dark:border-[#2A3626] dark:bg-[#141A13]">
+                  {(['morning', 'afternoon', 'night'] as DeskState[]).map((state) => (
+                    <button
+                      key={state}
+                      type="button"
+                      onClick={() => setDeskState(state)}
+                      className={`cursor-pointer whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium capitalize transition-colors ${
+                        deskState === state
+                          ? 'bg-[#226E00] text-[#F9FDF7] dark:bg-[#8FB87B] dark:text-[#0F130E]'
+                          : 'text-[#4F6648] hover:text-[#1B2418] dark:text-[#8B9985] dark:hover:text-[#ECEBE4]'
+                      }`}
+                    >
+                      {state}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Arsenal Matchday Mood Switcher */}
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[11px] text-[#4F6648] dark:text-[#8B9985]">
+                  Arsenal:
+                </span>
+                <div className="inline-flex rounded-md border border-[#C5D4BF] bg-[#F2F8EE] p-0.5 dark:border-[#2A3626] dark:bg-[#141A13]">
+                  {(['win', 'draw', 'loss'] as MatchOutcome[]).map((outcome) => (
+                    <button
+                      key={outcome}
+                      type="button"
+                      onClick={() => setMatchOutcome(outcome)}
+                      className={`cursor-pointer whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                        matchOutcome === outcome
+                          ? 'bg-[#226E00] text-[#F9FDF7] dark:bg-[#8FB87B] dark:text-[#0F130E]'
+                          : 'text-[#4F6648] hover:text-[#1B2418] dark:text-[#8B9985] dark:hover:text-[#ECEBE4]'
+                      }`}
+                    >
+                      {MATCH_PRESETS[outcome].label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
-            {showComments && (
-              <div className="mt-3 space-y-2">
-                {hiddenComments.map((comment, idx) => (
-                  <pre
-                    key={idx}
-                    className={`overflow-x-auto rounded-md border p-3 text-xs leading-relaxed ${
-                      isDark
-                        ? 'border-[#30363d] bg-[#0d1117] text-[#8d96a0]'
-                        : 'border-[#d0d7de] bg-[#f6f8fa] text-[#656d76]'
-                    }`}
-                  >
-                    {comment}
-                  </pre>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => triggerCopy('svg', activeNotebookSvg)}
+                className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-[#C5D4BF] bg-transparent px-3 py-1.5 text-xs font-medium text-[#1B2418] transition-colors hover:bg-[#F2F8EE] dark:border-[#2A3626] dark:text-[#ECEBE4] dark:hover:bg-[#161D14]"
+              >
+                {copiedId === 'svg' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-[#226E00] dark:text-[#8FB87B]" />
+                    <span>Copied SVG</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Copy SVG</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadTextFile(
+                    `notebook-${currentMode}.svg`,
+                    activeNotebookSvg,
+                    'image/svg+xml'
+                  )
+                }
+                className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md bg-[#226E00] px-3 py-1.5 text-xs font-medium text-[#F9FDF7] transition-opacity hover:opacity-90 dark:bg-[#8FB87B] dark:text-[#0F130E]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Download SVG</span>
+              </button>
+            </div>
+          </div>
 
-        {/* Concise repository provenance footer */}
-        <footer className={`mt-6 text-center text-xs ${textMuted}`}>
-          Imported from <span className="font-mono">Arabinda07/Arabinda07</span> —{' '}
-          edits are saved in your browser until you copy or download{' '}
-          <span className="font-mono">README.md</span>.
+          <p className="mt-3 text-xs text-[#4F6648] dark:text-[#8B9985]">
+            Live snapshot initialized from <span className="font-mono">Arabinda07</span> commit{' '}
+            <span className="font-mono tabular-nums">ec6c91f</span> (19{'\u00A0'}Dec{'\u00A0'}2026) and ESPN&apos;s
+            free no-key Premier{'\u00A0'}League endpoint (<span className="font-mono">Arsenal{'\u00A0'}3–0{'\u00A0'}Coventry</span>).
+          </p>
+        </section>
+
+        {/* Hairline Section Divider */}
+        <div className="my-12 border-t border-[#DCE6D7] dark:border-[#222B1F]" />
+
+        {/* Section 02: Zero-Server Guestbook */}
+        <section id="guestbook" className="scroll-mt-24">
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
+            {/* Left: Rotating 3-Line Recent Notes Margin */}
+            <div className="lg:col-span-6">
+              <p className="font-mono text-xs text-[#4F6648] dark:text-[#8B9985]">
+                02. Zero-Server Backend
+              </p>
+              <h2 className="font-display mt-1 text-2xl font-semibold tracking-tight text-[#1B2418] sm:text-3xl dark:text-[#ECEBE4]">
+                Margin Guestbook
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-[#4F6648] dark:text-[#8B9985]">
+                Visitors open a{'\u00A0'}pre-filled GitHub{'\u00A0'}Issue. The{'\u00A0'}workflow parses and sanitizes their
+                note, keeps the{'\u00A0'}newest three lines between HTML comment markers, replies with a{'\u00A0'}thank-you,
+                and closes the{'\u00A0'}issue.
+              </p>
+
+              <div className="mt-6 border-t border-b border-[#C5D4BF] py-5 dark:border-[#2A3626]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] tracking-[0.08em] text-[#4F6648] dark:text-[#8B9985]">
+                    Recent Notes ({guestEntries.length}/3)
+                  </span>
+                  {guestEntries.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGuestEntries([]);
+                        setFormNotice(null);
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 text-xs text-[#4F6648] hover:text-[#1B2418] dark:text-[#8B9985] dark:hover:text-[#ECEBE4]"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>Clear preview</span>
+                    </button>
+                  )}
+                </div>
+
+                {guestEntries.length === 0 ? (
+                  <p className="mt-3 text-sm italic text-[#4F6648] dark:text-[#8B9985]">
+                    The{'\u00A0'}margin is open{'\u00A0'}— try adding a{'\u00A0'}note on the{'\u00A0'}right to see the{'\u00A0'}sanitizer and
+                    three-line rotation update <span className="font-mono not-italic">README.md</span>.
+                  </p>
+                ) : (
+                  <ul className="mt-3 space-y-3">
+                    {guestEntries.map((entry, idx) => (
+                      <li
+                        key={`${entry.author}-${idx}-${entry.note.slice(0, 8)}`}
+                        className="text-[15px] leading-relaxed text-[#1B2418] dark:text-[#ECEBE4]"
+                      >
+                        “{entry.note}”
+                        {entry.link && (
+                          <>
+                            {' '}
+                            <a
+                              href={entry.link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-sm text-[#226E00] underline underline-offset-4 dark:text-[#8FB87B]"
+                            >
+                              (link)
+                            </a>
+                          </>
+                        )}
+                        <span className="text-sm text-[#4F6648] dark:text-[#8B9985]">
+                          {'\u00A0'}— <em className="italic">{entry.author}</em>, {entry.date}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <a
+                href="https://github.com/Arabinda07/Arabinda07/issues/new?template=guestbook.yml&labels=guestbook"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[#226E00] underline-offset-4 hover:underline dark:text-[#8FB87B]"
+              >
+                <span>Open real GitHub Issue template</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+
+            {/* Right: Interactive Guestbook Form Simulator */}
+            <div className="lg:col-span-6">
+              <form
+                onSubmit={handleGuestbookSubmit}
+                className="rounded-md border border-[#C5D4BF] bg-[#F4F9F0] p-6 dark:border-[#2A3626] dark:bg-[#141A13]"
+              >
+                <h3 className="font-display text-lg font-semibold text-[#1B2418] dark:text-[#ECEBE4]">
+                  Test the Issue parser
+                </h3>
+                <p className="mt-1 text-xs text-[#4F6648] dark:text-[#8B9985]">
+                  Runs the{'\u00A0'}same HTML, Markdown, and URL sanitization rules as{' '}
+                  <code className="font-mono">scripts/update_guestbook.py</code>.
+                </p>
+
+                <div className="mt-5 space-y-4">
+                  <div>
+                    <label
+                      htmlFor="guest-note"
+                      className="block text-xs font-medium text-[#1B2418] dark:text-[#ECEBE4]"
+                    >
+                      Note or book recommendation
+                    </label>
+                    <textarea
+                      id="guest-note"
+                      rows={3}
+                      maxLength={180}
+                      value={noteInput}
+                      onChange={(e) => setNoteInput(e.target.value)}
+                      placeholder="Reading 'The Elements of Typographic Style' — worth every margin note."
+                      className="mt-1.5 w-full resize-none rounded-md border border-[#C5D4BF] bg-[#F9FDF7] px-3 py-2 text-sm text-[#1B2418] placeholder:text-[#72876A] focus:border-[#226E00] focus:outline-none dark:border-[#2A3626] dark:bg-[#0F130E] dark:text-[#ECEBE4] dark:placeholder:text-[#657360] dark:focus:border-[#8FB87B]"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="guest-link"
+                        className="block text-xs font-medium text-[#1B2418] dark:text-[#ECEBE4]"
+                      >
+                        Link (optional)
+                      </label>
+                      <input
+                        id="guest-link"
+                        type="text"
+                        value={linkInput}
+                        onChange={(e) => setLinkInput(e.target.value)}
+                        placeholder="https://..."
+                        className="mt-1.5 w-full rounded-md border border-[#C5D4BF] bg-[#F9FDF7] px-3 py-2 font-mono text-xs text-[#1B2418] placeholder:text-[#72876A] focus:border-[#226E00] focus:outline-none dark:border-[#2A3626] dark:bg-[#0F130E] dark:text-[#ECEBE4] dark:placeholder:text-[#657360] dark:focus:border-[#8FB87B]"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="guest-author"
+                        className="block text-xs font-medium text-[#1B2418] dark:text-[#ECEBE4]"
+                      >
+                        Display name (optional)
+                      </label>
+                      <input
+                        id="guest-author"
+                        type="text"
+                        maxLength={40}
+                        value={authorInput}
+                        onChange={(e) => setAuthorInput(e.target.value)}
+                        placeholder="e.g., Ada"
+                        className="mt-1.5 w-full rounded-md border border-[#C5D4BF] bg-[#F9FDF7] px-3 py-2 text-sm text-[#1B2418] placeholder:text-[#72876A] focus:border-[#226E00] focus:outline-none dark:border-[#2A3626] dark:bg-[#0F130E] dark:text-[#ECEBE4] dark:placeholder:text-[#657360] dark:focus:border-[#8FB87B]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <button
+                      type="submit"
+                      className="cursor-pointer whitespace-nowrap rounded-md bg-[#226E00] px-4 py-2 text-xs font-medium text-[#F9FDF7] transition-opacity hover:opacity-90 dark:bg-[#8FB87B] dark:text-[#0F130E]"
+                    >
+                      Add note to preview
+                    </button>
+                    {formNotice && (
+                      <span className="text-xs text-[#4F6648] dark:text-[#8B9985]">
+                        {formNotice}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        {/* Hairline Section Divider */}
+        <div className="my-12 border-t border-[#DCE6D7] dark:border-[#222B1F]" />
+
+        {/* Section 03: Repository Source & Workflows */}
+        <section id="files" className="scroll-mt-24">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="font-mono text-xs text-[#4F6648] dark:text-[#8B9985]">
+                03. Repository Contents
+              </p>
+              <h2 className="font-display mt-1 text-2xl font-semibold tracking-tight text-[#1B2418] sm:text-3xl dark:text-[#ECEBE4]">
+                Files &amp; GitHub Actions
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => triggerCopy(selectedFile.id, selectedFile.content)}
+                className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-[#C5D4BF] bg-transparent px-3 py-1.5 text-xs font-medium text-[#1B2418] transition-colors hover:bg-[#F2F8EE] dark:border-[#2A3626] dark:text-[#ECEBE4] dark:hover:bg-[#161D14]"
+              >
+                {copiedId === selectedFile.id ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-[#226E00] dark:text-[#8FB87B]" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Copy file</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadTextFile(
+                    selectedFile.filename,
+                    selectedFile.content,
+                    selectedFile.mime
+                  )
+                }
+                className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-[#C5D4BF] bg-[#F2F8EE] px-3 py-1.5 text-xs font-medium text-[#1B2418] transition-colors hover:bg-[#E7F0E1] dark:border-[#2A3626] dark:bg-[#141A13] dark:text-[#ECEBE4] dark:hover:bg-[#1F291C]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Download</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-6 overflow-hidden rounded-md border border-[#C5D4BF] dark:border-[#2A3626]">
+            {/* File Tabs */}
+            <div className="flex overflow-x-auto border-b border-[#C5D4BF] bg-[#F2F8EE] px-2 pt-2 dark:border-[#2A3626] dark:bg-[#141A13]">
+              {repoFiles.map((file) => (
+                <button
+                  key={file.id}
+                  type="button"
+                  onClick={() => setActiveFile(file.id)}
+                  className={`cursor-pointer whitespace-nowrap rounded-t border border-b-0 px-3 py-2 font-mono text-[11.5px] transition-colors ${
+                    activeFile === file.id
+                      ? 'border-[#C5D4BF] bg-[#F9FDF7] font-medium text-[#226E00] dark:border-[#2A3626] dark:bg-[#0F130E] dark:text-[#8FB87B]'
+                      : 'border-transparent text-[#4F6648] hover:text-[#1B2418] dark:text-[#8B9985] dark:hover:text-[#ECEBE4]'
+                  }`}
+                >
+                  {file.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Code Output */}
+            <pre className="max-h-[460px] overflow-auto bg-[#F9FDF7] p-5 font-mono text-[12.5px] leading-relaxed text-[#1B2418] dark:bg-[#0F130E] dark:text-[#ECEBE4]">
+              <code>{selectedFile.content}</code>
+            </pre>
+          </div>
+        </section>
+
+        {/* Print Colophon Footer */}
+        <footer className="mt-16 border-t border-[#C5D4BF] pt-8 pb-4 text-center dark:border-[#2A3626]">
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm text-[#1B2418] dark:text-[#ECEBE4]">
+            <a
+              href="https://x.com/Arabinda07"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline-offset-4 hover:text-[#226E00] hover:underline dark:hover:text-[#8FB87B]"
+            >
+              X / Twitter
+            </a>
+            <span aria-hidden="true" className="text-[#72876A] dark:text-[#657360]">
+              ·
+            </span>
+            <a
+              href="https://play.google.com/store"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline-offset-4 hover:text-[#226E00] hover:underline dark:hover:text-[#8FB87B]"
+            >
+              Play Store
+            </a>
+            <span aria-hidden="true" className="text-[#72876A] dark:text-[#657360]">
+              ·
+            </span>
+            <a
+              href="mailto:hello@example.com"
+              className="underline-offset-4 hover:text-[#226E00] hover:underline dark:hover:text-[#8FB87B]"
+            >
+              Email
+            </a>
+          </div>
+          <p className="font-mono mt-3 text-[11.5px] tabular-nums text-[#4F6648] dark:text-[#8B9985]">
+            Typeset via GitHub Actions • Last synced 19 Dec 2026, 15:53 IST.
+          </p>
         </footer>
       </main>
     </div>
