@@ -8,22 +8,63 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: sync-profile-assets
+  cancel-in-progress: false
+
 jobs:
   render:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
-      - name: Install ImageMagick and editorial fonts
+      - name: Ensure ImageMagick and editorial fonts
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq imagemagick fonts-liberation fonts-dejavu-core
+          set -euo pipefail
+          need_pkgs=()
+          if ! command -v convert >/dev/null 2>&1 && ! command -v magick >/dev/null 2>&1; then
+            need_pkgs+=(imagemagick)
+          fi
+          if ! fc-list 2>/dev/null | grep -qi "Liberation Serif"; then
+            need_pkgs+=(fonts-liberation)
+          fi
+          if ! fc-list 2>/dev/null | grep -qi "DejaVu Sans Mono"; then
+            need_pkgs+=(fonts-dejavu-core)
+          fi
+
+          if [ "${#need_pkgs[@]}" -eq 0 ]; then
+            echo "ImageMagick and editorial fonts already installed; skipping apt-get."
+            exit 0
+          fi
+
+          export DEBIAN_FRONTEND=noninteractive
+          apt_source_opts=()
+          if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
+            tmp_sources="$(mktemp -d)"
+            trap 'rm -rf "$tmp_sources"' EXIT
+            cp /etc/apt/sources.list.d/ubuntu.sources "$tmp_sources/"
+            apt_source_opts=(-o "Dir::Etc::sourcelist=/dev/null" -o "Dir::Etc::sourceparts=$tmp_sources")
+          elif grep -qE '^[[:space:]]*deb[[:space:]]' /etc/apt/sources.list 2>/dev/null; then
+            apt_source_opts=(-o "Dir::Etc::sourceparts=-")
+          fi
+
+          for attempt in 1 2 3; do
+            if sudo apt-get ${apt_source_opts[@]+"${apt_source_opts[@]}"} \
+                 -o Acquire::Retries=3 -o DPkg::Lock::Timeout=60 update -qq \
+              && sudo apt-get ${apt_source_opts[@]+"${apt_source_opts[@]}"} \
+                 -o Acquire::Retries=3 -o DPkg::Lock::Timeout=60 install -y -qq --no-install-recommends "${need_pkgs[@]}"; then
+              exit 0
+            fi
+            echo "apt-get attempt $attempt failed; retrying in 5s..."
+            sleep 5
+          done
+          exit 1
 
       - name: Render hero, stack, selected work, and botanical ivy
         env:
@@ -38,6 +79,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add assets/hero-light.jpg assets/hero-dark.jpg assets/stack-*.svg assets/botanical-*.svg assets/work-*.svg README.md
             git commit -m "chore(profile): sync hero, stack, work, and botanical ivy"
+            git pull --rebase --autostash
             git push
           else
             echo "No changes to commit."
