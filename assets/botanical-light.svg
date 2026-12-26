@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="178" viewBox="0 0 820 178" role="img" aria-label="Botanical ivy vine grown from 3,751 GitHub contributions in the last year">
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="178" viewBox="0 0 820 178" role="img" aria-label="Botanical ivy vine grown from 3,764 GitHub contributions in the last year">
   <style>
     @media (prefers-reduced-motion: no-preference) {
       .sway-a { transform-box: fill-box; transform-origin: 50% 100%; animation: gentle-sway-a 5.6s ease-in-out infinite; }
@@ -11,7 +11,7 @@
   <line x1="202" y1="26" x2="202" y2="152" stroke="#DCE6D7" stroke-width="1"/>
 
   <text x="28" y="48" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" letter-spacing="1.2" fill="#4F6648">GROWING IVY</text>
-  <text x="28" y="92" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="700" fill="#1B2418">3,751</text>
+  <text x="28" y="92" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="700" fill="#1B2418">3,764</text>
   <text x="28" y="114" font-family="Georgia, 'Times New Roman', serif" font-size="12.5" fill="#4F6648">contributions</text>
   <text x="28" y="140" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#4F6648">194 active days</text>
 
